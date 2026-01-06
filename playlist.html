@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+
+<style type="text/css">
+  iframe {
+    border-radius: 15px;
+    max-width: 95%;
+  }
+</style>
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SNM</title>
+  <link rel="icon" type="image/x-icon" href="img/favicon.ico">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet"
+    integrity="sha384-KK94CHFLLe+nY2dmCWGMq91rCGa5gtU4mk92HdvYe+M/SXH301p5ILy+dN9+nJOZ" crossorigin="anonymous">
+</head>
+
+<body>
+  <div class="modal fade" id="modal-userdata" tabindex="-1" aria-labelledby="label-userdata" aria-hidden="true"></div>
+  <div class="modal fade" id="modal-pldata" tabindex="-1" aria-labelledby="label-pldata" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h1 class="modal-title fs-5" id="label-pldata">Modifica playlist</h1>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body" id="pldata-body">
+          <form>
+            <div class="input-group mb-3">
+              <span class="input-group-text w-25">Nome: </span>
+              <input type="text" id="nome-pl-mod" class="form-control" required />
+            </div>
+            <div class="input-group mb-3">
+              <span class="input-group-text w-25">Descrizione: </span>
+              <textarea id="descrizione-pl-mod" class="form-control" required></textarea>
+            </div>
+            <div class="input-group mb-3">
+              <span class="input-group-text w-25">Tag: </span>
+              <input type="text" id="tags-pl-mod" placeholder="tag separati da spazio" class="form-control" required />
+            </div>
+            <div class="form-check text-center">
+              <input class="form-check-input" type="checkbox" id="pubblica" style="float: none;">
+              <label class="form-check-label" for="pubblica">
+                Pubblica
+              </label>
+            </div>
+          </form>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary text-light rounded-5 fw-bold" data-bs-dismiss="modal"
+            id="mod-close">Chiudi</button>
+          <button type="button" class="btn btn-info text-light rounded-5 fw-bold"
+            onclick="aggiorna_pl()">Aggiorna</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <nav id="navbar" class="navbar navbar-expand bg-body-tertiary fixed-top"></nav>
+  <div class="container text-light" style="margin-top:100px" id="container">
+    <div class="row align-items-center">
+      <div class="d-flex align-items-center">
+        <h1 class="fw-bold" id="nome-pl" style="display:inline-block"></h1>
+        &nbsp
+        <div id="owner"></div>
+        &nbsp
+        <div id="container-delete"></div>
+      </div>
+      <h4 id="descrizione-pl"></h4>
+      <h4 id="tag-pl"></h4>
+      <h4 id="durata"></h4>
+      <div id="pl-type"></div>
+    </div>
+    <div class="mt-4 mb-5" id="songs"></div>
+    <div class="p-4"></div>
+    <div class="fixed-bottom text-center mb-3 d-none" id="container-player">
+      <div id="embed-iframe"></div>
+    </div>
+  </div>
+</body>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"
+  integrity="sha384-ENjdO4Dr2bkBIFxQpeoTz1HIcje39Wm4jDKdf19U8gI4ddQ3GYNS7NTKfAdVQSZe" crossorigin="anonymous">
+  </script>
+<script src="lib.js"></script>
+<script src="navbar.js"></script>
+
+<script type="module">
+  var token = await getToken()
+  var id = new URLSearchParams(window.location.search).get('id')
+  fetch("http://127.0.0.1:3100/playlist?id=" + id, {
+    method: "GET",
+  }).then(response => {
+    if (!response.ok) {
+      document.title += " - Not found"
+      document.getElementById("container").innerHTML = "Playlist non trovata"
+    }
+    else {
+      response.json().then(pl => {
+        document.title += " - " + pl.name
+        var username = JSON.parse(localStorage.getItem("user")).username
+        document.getElementById("nome-pl").innerHTML = pl.name
+        document.getElementById("descrizione-pl").innerHTML = pl.description
+        document.getElementById("tag-pl").innerHTML = "Tag: " + pl.tags.toString()
+        if (pl.owner != username && !pl.public)
+          document.getElementById("songs").innerHTML = "Questa playlist è privata"
+        else {
+          if (pl.owner == username) {
+            document.getElementById("owner").innerHTML = `<button type="button" class="btn btn-outline-secondary text-light" data-bs-toggle="modal"
+          data-bs-target="#modal-pldata" onclick="getPlaylistData()">Modifica</button>`
+            document.getElementById("pl-type").innerHTML = pl.public ? "Playlist pubblica" : "Playlist privata"
+            document.getElementById("container-delete").innerHTML = "<button type='button' class='btn btn-outline-danger' onclick='rimuovi_pl()'>Elimina</button>"
+          }
+          else {
+            if (pl.followers != undefined && pl.followers.includes(username))
+              document.getElementById("owner").innerHTML = `<button type="button" id="aggiunta_pl" class="btn btn-outline-secondary text-light" onclick="rimuovi_raccolta()">Rimuovi dalla raccolta</button>`
+            else
+              document.getElementById("owner").innerHTML = `<button type="button" id="aggiunta_pl" class="btn btn-outline-secondary text-light" onclick="aggiungi_raccolta()">Aggiungi alla tua raccolta</button>`
+            document.getElementById("pl-type").innerHTML = "di " + pl.owner
+          }
+          var div = document.getElementById("songs")
+          console.log(pl.songs)
+          if (pl.songs.length == 0) {
+            div.innerHTML = "Questa playlist è vuota"
+          } else {
+            console.log(token)
+            fetch("https://api.spotify.com/v1/tracks?market=IT&ids=" + pl.songs.toString(), {
+              method: "GET",
+              headers: {
+                Authorization: "Bearer " + token,
+              },
+            })
+              .then(response => response.json())
+              .then(tracks => {
+                var durata = 0
+                var t = tracks.tracks
+                var table = document.createElement("table")
+                table.classList.add("table")
+                table.classList.add("table-hover")
+                table.classList.add("mt-4")
+                table.classList.add("align-middle")
+                div.appendChild(table)
+                var tb = document.createElement("tbody")
+                table.appendChild(tb)
+                console.log(t)
+                tb.innerHTML = `<tr><th></th><th></th><th>Brano</th><th>Artista</th><th class="d-sm-table-cell d-none">Album</th><th class="d-lg-table-cell d-none">Durata</th><th class="d-lg-table-cell d-none">Anno</th><th></th></tr>`
+                for (var i = 0; i < t.length; i++) {
+                  durata += t[i].duration_ms
+                  var s = `<tr>
+                <th scope="row">${i + 1}</th>
+                <td>
+                  <img src="${t[i].album.images[0].url}" class="img-fluid" style="max-width:40px">
+                </td>
+                <td>
+                  <a class="brano link-light link-underline-light link-underline-opacity-0 link-underline-opacity-75-hover" data-spotify-id="spotify:track:${t[i].id}">${t[i].name}</a></td>
+                <td>`
+                  for (var j = 0; j < t[i].artists.length-1; j++)
+                    s += `<a class="link-light link-underline-light link-underline-opacity-0 link-underline-opacity-75-hover" href="artista.html?id=${t[i].artists[j].id}">${t[i].artists[j].name}</a>, `
+                  j = t[i].artists.length-1                    
+                  s += `<a class="link-light link-underline-light link-underline-opacity-0 link-underline-opacity-75-hover" href="artista.html?id=${t[i].artists[j].id}">${t[i].artists[j].name}</a> `
+                  s += `</td>
+                <td class="d-sm-table-cell d-none"><a class="link-light link-underline-light link-underline-opacity-0 link-underline-opacity-75-hover" href="album.html?id=${t[i].album.id}">${t[i].album.name}</a></td>
+                <td class="d-lg-table-cell d-none">${time_to_string(t[i].duration_ms)}</td>
+                <td class="d-lg-table-cell d-none">${new Date(t[i].album.release_date).getFullYear()}</td><td>`
+                  if (pl.owner == username)
+                    s += `<input type="button" class="btn btn-outline-secondary  fw-bold" value="X" onclick="rimuovi('${i}')">`
+                  s += "</td></tr>"
+                  tb.innerHTML += s
+                }
+                document.getElementById("durata").innerHTML = "Durata: " + time_to_string(durata)
+                //in questo modo il player viene inizializzato dopo che le canzoni sono state ottenute
+                var scr = document.createElement("script")
+                scr.setAttribute("src", "https://open.spotify.com/embed-podcast/iframe-api/v1")
+                scr.setAttribute("async", true)
+                document.body.appendChild(scr);
+              })
+          }
+        }
+      })
+    }
+  })
+  </script>
+
+  <script>
+  var id = new URLSearchParams(window.location.search).get('id')
+  function rimuovi(id_brano) {
+    console.log(id_brano)
+    if (confirm("Sei sicuro?")) {
+      fetch("http://127.0.0.1:3100/playlist/" + id + "/" + id_brano, {
+        method: 'DELETE'
+      })
+        .then(response => {
+          if (!response.ok) {
+            alert("Errore")
+          } else {
+            location.reload()
+          }
+        })
+    }
+  }
+
+  function getPlaylistData() {
+    document.getElementById("nome-pl-mod").value = document.getElementById("nome-pl").innerHTML
+    document.getElementById("descrizione-pl-mod").value = document.getElementById("descrizione-pl").innerHTML
+    document.getElementById("tags-pl-mod").value =
+      document.getElementById("tag-pl").innerHTML.replace("Tag: ", "").replaceAll(",", " ")
+    document.getElementById("pubblica").checked = (document.getElementById("pl-type").innerHTML == "Playlist pubblica")
+  }
+
+  function aggiorna_pl() {
+    var data = {
+      "name": document.getElementById("nome-pl-mod").value,
+      "description": document.getElementById("descrizione-pl-mod").value,
+      "tags": document.getElementById("tags-pl-mod").value.split(" "),
+      "public": document.getElementById("pubblica").checked
+    }
+    console.log(data)
+    fetch("http://127.0.0.1:3100/playlist/" + new URLSearchParams(window.location.search).get('id'), {
+      method: "PUT",
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    }).then(response => {
+      if (response.ok) {
+        response.json().then(pl => {
+          document.getElementById("mod-close").click()
+          document.getElementById("nome-pl").innerHTML = pl.name
+          document.getElementById("descrizione-pl").innerHTML = pl.description
+          document.getElementById("tag-pl").innerHTML = "Tag: " + pl.tags.toString()
+          document.getElementById("pl-type").innerHTML = pl.public ? "Playlist pubblica" : "Playlist privata"
+
+        })
+      }
+    })
+  }
+
+  function aggiungi_raccolta() {
+    document.getElementById("aggiunta_pl").setAttribute("onclick","")
+    var user_id = JSON.parse(localStorage.getItem("user"))._id
+    var pl_id = new URLSearchParams(window.location.search).get('id')
+    fetch("http://127.0.0.1:3100/user_playlist/" + user_id + "/" + pl_id, {
+      method: "POST"
+    }).then(response => {
+      if (response.ok) {
+        document.getElementById("aggiunta_pl").innerHTML = "Rimuovi dalla raccolta"
+        document.getElementById("aggiunta_pl").setAttribute("onclick","rimuovi_raccolta()")
+      }
+    })
+  }
+
+  function rimuovi_raccolta() {
+    document.getElementById("aggiunta_pl").setAttribute("onclick","")
+    var user_id = JSON.parse(localStorage.getItem("user"))._id
+    var pl_id = new URLSearchParams(window.location.search).get('id')
+    fetch("http://127.0.0.1:3100/user_playlist/" + user_id + "/" + pl_id, {
+      method: "DELETE",
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 'userid': JSON.parse(localStorage.getItem("user"))._id })
+    }).then(response => {
+      if (response.ok) {
+        document.getElementById("aggiunta_pl").innerHTML = "Aggiungi alla tua raccolta"
+        document.getElementById("aggiunta_pl").setAttribute("onclick","aggiungi_raccolta()")
+      }
+    })
+  }
+
+  function rimuovi_pl() {
+    id = new URLSearchParams(location.search).get("id")
+    if (confirm("Sei sicuro?")) {
+      fetch("http://127.0.0.1:3100/playlist/" + id, {
+        method: 'DELETE'
+      })
+        .then(response => {
+          if (!response.ok) {
+            alert("Errore")
+          } else {
+            location.href = "index.html"
+          }
+        })
+    }
+  }
+
+</script>
+
+</html>

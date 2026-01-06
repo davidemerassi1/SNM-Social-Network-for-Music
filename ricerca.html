@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+
+<style type="text/css">
+</style>
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SNM - Cerca</title>
+  <link rel="icon" type="image/x-icon" href="img/favicon.ico">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet"
+    integrity="sha384-KK94CHFLLe+nY2dmCWGMq91rCGa5gtU4mk92HdvYe+M/SXH301p5ILy+dN9+nJOZ" crossorigin="anonymous">
+</head>
+
+<body>
+  <div class="modal fade" id="modal-userdata" tabindex="-1" aria-labelledby="label-userdata" aria-hidden="true"></div>
+  <nav id="navbar" class="navbar navbar-expand bg-body-tertiary fixed-top"></nav>
+  <div class="container text-light" style="margin-top: 100px;">
+    <div class="container mt-4 text-center">
+      <div class="btn-group" role="group">
+        <input type="radio" class="btn-check" name="btnradio" id="search-tracks" onclick="svuota()" autocomplete="off" checked>
+        <label class="d-flex btn btn-outline-info rounded-start-5 align-items-center" for="search-tracks">Cerca brani</label>
+        <input type="radio" class="btn-check" name="btnradio" id="search-artists" onclick="svuota()" autocomplete="off">
+        <label class="d-flex btn btn-outline-info align-items-center" for="search-artists">Cerca artista</label>
+        <input type="radio" class="btn-check" name="btnradio" id="search-playlists-tags" onclick="svuota()" autocomplete="off">
+        <label class="d-flex btn btn-outline-info align-items-center" for="search-playlists-tags">Cerca playlist per tag</label>
+        <input type="radio" class="btn-check" name="btnradio" id="search-playlists-tracks" onclick="svuota()" autocomplete="off">
+        <label class="d-flex btn btn-outline-info rounded-end-5 align-items-center" for="search-playlists-tracks">Cerca playlist per brano</label>
+      </div>
+      <div class="input-group input-group-lg mt-3">
+        <input type="text" id="search" class="form-control" placeholder="Cerca..." oninput="ricerca(this.value,0)">
+      </div>
+      <div class="modal fade" id="modal" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h1 class="modal-title fs-5" id="exampleModalLabel">Aggiungi alla playlist</h1>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div id="modal-body" class="modal-body">
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" id="chiudi" data-bs-dismiss="modal">Annulla</button>
+              <button type="button" class="btn btn-primary" id="aggiungi">Conferma</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="container mb-5">
+        <div id="container-songs"></div>
+        <div class="row g-4 pt-3 pb-5">
+          <nav aria-label="Page navigation example">
+            <ul class="pagination justify-content-center d-none" id="arrows">
+              <li class="page-item"><button class="page-link" onclick="prev()"><</button></li>
+              <li class="page-item"><button class="page-link" onclick="next()">></button></li>
+            </ul>
+          </nav>
+        </div>
+      </div>
+      <div class="fixed-bottom text-center mb-3" id="player-container"></div>
+    </div>
+  </div>
+</body>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"
+  integrity="sha384-ENjdO4Dr2bkBIFxQpeoTz1HIcje39Wm4jDKdf19U8gI4ddQ3GYNS7NTKfAdVQSZe" crossorigin="anonymous">
+  </script>
+<script src="lib.js"></script>
+<script src="navbar.js"></script>
+
+<script>
+  var page
+
+  function prev() {
+    if (page > 0) {
+      page = page - 1
+      ricerca(document.getElementById("search").value, page)
+    }
+  }
+
+  function next() {
+    if (page < 100) {
+      page = page + 1
+      ricerca(document.getElementById("search").value, page)
+    }
+  }
+
+  function svuota() {
+    document.getElementById('search').value=''
+    ricerca('',0)
+  }
+
+  async function ricerca(query, p) {
+    div = document.getElementById("container-songs")
+    if (query == "") {
+      div.innerHTML = ""
+      document.getElementById("arrows").classList.add("d-none")
+      return
+    }
+    page = p
+    var token = await getToken()
+    if (document.getElementById("search-tracks").checked) {
+      var inizio = p * 10
+      fetch("https://api.spotify.com/v1/search?market=IT&q=" + query + "&type=track&offset=" + inizio + "&limit=10", {
+        method: "GET",
+        headers: {
+          Authorization: "Bearer " + token,
+        },
+      })
+        .then(response => response.json())
+        .then(tracks => {
+          var t = tracks.tracks.items
+          var s = `<table class="table table-hover mt-4 align-middle"><tbody>
+        <tr><th class="d-lg-table-cell d-none"></th><th>Brano</th><th>Artista</th><th class="d-sm-table-cell d-none">Album</th><th class="d-lg-table-cell d-none">Durata</th><th class="d-sm-table-cell d-none">Anno</th><th></th></tr>`
+          for (var i = 0; i < t.length; i++) {
+            s += `<tr>
+                <th scope="row" class="d-lg-table-cell d-none">${i + 1}</th>
+                <td><a class="brano link-light link-underline-light link-underline-opacity-0 link-underline-opacity-75-hover" onclick="play('${t[i].id}')">${t[i].name}</a></td>
+                <td>`
+            for (var j = 0; j < t[i].artists.length -1; j++)
+              s += `<a class="link-light link-underline-light link-underline-opacity-0 link-underline-opacity-75-hover" href="artista.html?id=${t[i].artists[j].id}">${t[i].artists[j].name}</a>, `
+            j = t[i].artists.length-1
+            s += `<a class="link-light link-underline-light link-underline-opacity-0 link-underline-opacity-75-hover" href="artista.html?id=${t[i].artists[j].id}">${t[i].artists[j].name}</a>`
+            s += `</td>
+                <td class="d-sm-table-cell d-none"><a class="link-light link-underline-light link-underline-opacity-0 link-underline-opacity-75-hover" href="album.html?id=${t[i].album.id}">${t[i].album.name}</a></td>
+                <td class="d-lg-table-cell d-none">${time_to_string(t[i].duration_ms)}</td>
+                <td class="d-sm-table-cell d-none">${new Date(t[i].album.release_date).getFullYear()}</td>
+                <td>
+                <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-toggle="modal" data-bs-target="#modal" onclick="riempimodal('${t[i].id}')">+</button>
+                </td></tr>`
+          }
+          s += "</tbody></table>"
+          div.innerHTML = s
+          document.getElementById("arrows").classList.remove("d-none")
+        })
+    } else if (document.getElementById("search-artists").checked) {
+      var inizio = p * 10
+      fetch("https://api.spotify.com/v1/search?market=IT&q=" + query + "&type=artist&offset=" + inizio + "&limit=10", {
+        method: "GET",
+        headers: {
+          Authorization: "Bearer " + token,
+        },
+      })
+        .then(response => response.json())
+        .then(artists => {
+          var t = artists.artists.items
+          var s = `<table class="table table-hover mt-4 align-middle"><tbody>`
+          for (var i = 0; i < t.length; i++) {
+            s += `<tr><td>
+                <a href="artista.html?id=${t[i].id}" class="link-light link-underline-light link-underline-opacity-0 link-underline-opacity-75-hover">${t[i].name}</a>
+                </td></tr>`
+          }
+          s += "</tbody></table>"
+          div.innerHTML = s
+          document.getElementById("arrows").classList.remove("d-none")
+        })
+    } else {
+      var type = document.getElementById("search-playlists-tags").checked ? "tag" : "track"
+      fetch("http://127.0.0.1:3100/cerca_pl?search_type="+type+"&q=" + query, {
+        method: "GET",
+      })
+        .then(response => response.json())
+        .then(p => {
+          console.log(p)
+          var s = `<table class="table table-hover mt-4 align-middle"><tbody>
+        <tr><th>Playlist</th><th>Creata da</th><th>Descrizione</th><th>Tag</th><th class="d-sm-table-cell d-none">Follower</th></tr>`
+          for (var i = 0; i < p.length; i++) {
+            s += `<tr>
+                <td><a class="link-light link-underline-light link-underline-opacity-0 link-underline-opacity-75-hover" href="playlist.html?id=${p[i]._id}">${p[i].name}</a></td>
+                <td>${p[i].owner}</td>
+                <td>${p[i].description}</td>
+                <td>${p[i].tags.toString().replaceAll(","," ")}</td>
+                <td class="d-sm-table-cell d-none">${p[i].followers==undefined ? 0 : p[i].followers.length}</td>
+                </tr>`
+          }
+          s += "</tbody></table>"
+          div.innerHTML = s
+        })
+    }
+  }
+</script>
+
+</html>
